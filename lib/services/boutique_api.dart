@@ -1,0 +1,187 @@
+// ÉTAPE 3 : le service qui parle à la boutique.
+//
+// Toutes les requêtes HTTP sont ici, et seulement ici. Les écrans ne
+// connaissent ni les adresses ni le JSON : ils appellent des fonctions
+// (`chargerProduits`, `ajouterAuPanier`...) et reçoivent des objets Dart.
+//
+// Ce fichier n'utilise que Dart et le paquet `http`, pas Flutter :
+// on peut donc l'essayer dans le terminal avec `dart run tool/essai_api.dart`.
+
+import 'dart:convert'; // jsonDecode et jsonEncode
+
+import 'package:http/http.dart' as http;
+
+import '../config.dart';
+import '../models/panier.dart';
+import '../models/produit.dart';
+import 'journal.dart';
+
+/// Une erreur expliquée par la boutique (« plus en stock », « e-mail invalide »...).
+class ErreurBoutique implements Exception {
+  final String message;
+  ErreurBoutique(this.message);
+
+  @override
+  String toString() => message;
+}
+
+class BoutiqueApi {
+  // Le jeton du panier. Le `_` rend le champ privé à ce fichier.
+  // WooCommerce le donne dans l'en-tête `Cart-Token` de ses réponses.
+  // Tant qu'on le renvoie à chaque requête, on retrouve le même panier.
+  String? _jeton;
+
+  // ---------------------------------------------------------------- Produits
+
+  /// GET /products : la liste des produits de la boutique.
+  ///
+  /// `Future` : le résultat arrivera plus tard (le temps du réseau).
+  /// `async` / `await` : on attend la réponse sans bloquer l'écran.
+  Future<List<Produit>> chargerProduits() async {
+    final reponse = await _appeler('GET', 'products?per_page=50');
+
+    final List liste = jsonDecode(reponse.body);
+    journal.i('${liste.length} produits reçus');
+    return liste.map((json) => Produit.fromJson(json)).toList();
+  }
+
+  // ------------------------------------------------------------------ Panier
+
+  /// GET /cart : le panier en cours.
+  Future<Panier> chargerPanier() async {
+    return _lirePanier(await _appeler('GET', 'cart'));
+  }
+
+  /// POST /cart/add-item : ajoute un produit au panier.
+  Future<Panier> ajouterAuPanier(int idProduit, {int quantite = 1}) async {
+    // Première fois : on demande d'abord un panier pour recevoir le jeton.
+    if (_jeton == null) await chargerPanier();
+
+    return _envoyer('cart/add-item', {'id': idProduit, 'quantity': quantite});
+  }
+
+  /// POST /cart/update-item : change la quantité d'une ligne.
+  Future<Panier> changerQuantite(String cleLigne, int quantite) {
+    return _envoyer('cart/update-item', {'key': cleLigne, 'quantity': quantite});
+  }
+
+  /// POST /cart/remove-item : retire une ligne du panier.
+  Future<Panier> retirerDuPanier(String cleLigne) {
+    return _envoyer('cart/remove-item', {'key': cleLigne});
+  }
+
+  // ---------------------------------------------------------------- Commande
+
+  /// POST /checkout : transforme le panier en commande.
+  Future<Commande> passerCommande(Client client, String moyenDePaiement) async {
+    final reponse = await _appeler(
+      'POST',
+      'checkout',
+      corps: {
+        'billing_address': client.toJson(), // facturation
+        'shipping_address': client.toJson(), // livraison
+        'payment_method': moyenDePaiement,
+      },
+      // RGPD : le nom, l'e-mail et l'adresse du client ne vont pas dans les logs.
+      corpsDansLeJournal: false,
+    );
+
+    final commande = Commande.fromJson(jsonDecode(reponse.body));
+    journal.i('Commande n° ${commande.numero} enregistrée (${commande.statut})');
+    return commande;
+  }
+
+  // ------------------------------------------------------------ Outils privés
+
+  /// Toutes les requêtes passent par ici : c'est donc le seul endroit
+  /// où l'on écrit dans le journal ce qui part et ce qui revient.
+  Future<http.Response> _appeler(
+    String methode,
+    String chemin, {
+    Map<String, dynamic>? corps,
+    bool corpsDansLeJournal = true,
+  }) async {
+    final adresse = Uri.parse('$adresseApi/$chemin');
+
+    // Ce qui part.
+    journal.d('--> $methode /$chemin');
+    if (corps != null) {
+      journal.d('    corps : ${corpsDansLeJournal ? jsonEncode(corps) : '(données du client, non affichées)'}');
+    }
+
+    // Le chronomètre mesure le temps de réponse de la boutique.
+    final chrono = Stopwatch()..start();
+    final http.Response reponse;
+    try {
+      if (methode == 'GET') {
+        reponse = await http.get(adresse, headers: _enTetes());
+      } else {
+        reponse = await http.post(
+          adresse,
+          headers: _enTetes(),
+          body: jsonEncode(corps),
+        );
+      }
+    } catch (erreur) {
+      // Aucune réponse : boutique éteinte, mauvaise adresse, pas de réseau.
+      journal.e('<-- $methode /$chemin : boutique injoignable ($erreur)');
+      rethrow; // on relance l'erreur pour que l'écran l'affiche
+    }
+
+    // Ce qui revient.
+    journal.i('<-- ${reponse.statusCode} $methode /$chemin '
+        '(${chrono.elapsedMilliseconds} ms, ${reponse.bodyBytes.length} octets)');
+
+    _verifier(reponse);
+    return reponse;
+  }
+
+  /// Les en-têtes envoyés avec chaque requête.
+  Map<String, String> _enTetes() {
+    return {
+      'Content-Type': 'application/json',
+      // Le `?` devant la valeur : la ligne n'est ajoutée que si on a déjà
+      // un jeton (si `_jeton` vaut null, elle est simplement ignorée).
+      'Cart-Token': ?_jeton,
+    };
+  }
+
+  /// Envoie un POST qui modifie le panier et renvoie le panier à jour.
+  Future<Panier> _envoyer(String chemin, Map<String, dynamic> corps) async {
+    return _lirePanier(await _appeler('POST', chemin, corps: corps));
+  }
+
+  /// Mémorise le jeton et construit le Panier.
+  Panier _lirePanier(http.Response reponse) {
+    // Les noms d'en-têtes arrivent en minuscules dans le paquet http.
+    final jetonRecu = reponse.headers['cart-token'];
+    if (jetonRecu != null && jetonRecu != _jeton) {
+      _jeton = jetonRecu;
+      // Un jeton est un secret : on n'en montre que le début.
+      journal.d('    Cart-Token reçu : ${jetonRecu.substring(0, 12)}...');
+    }
+
+    final panier = Panier.fromJson(jsonDecode(reponse.body));
+    journal.i('    panier : ${panier.nombreArticles} article(s), '
+        'total ${formaterPrix(panier.totalCentimes)}');
+    return panier;
+  }
+
+  /// Les codes 200 à 299 veulent dire « tout va bien ».
+  /// Sinon WooCommerce explique le problème dans le champ `message`.
+  void _verifier(http.Response reponse) {
+    if (reponse.statusCode >= 200 && reponse.statusCode < 300) return;
+
+    String message = 'Erreur ${reponse.statusCode}';
+    try {
+      message = texteSansHtml(jsonDecode(reponse.body)['message']);
+    } catch (_) {
+      // La réponse n'était pas du JSON : on garde le message par défaut.
+    }
+    journal.w('    refusé par la boutique : $message');
+    throw ErreurBoutique(message);
+  }
+}
+
+/// L'unique instance utilisée par toute l'app : un seul panier, un seul jeton.
+final boutique = BoutiqueApi();
