@@ -71,5 +71,7 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>L'app se connecte à la boutique WooCommerce qui tourne sur un ordinateur du réseau local.</string>
 </dict>
 </plist>

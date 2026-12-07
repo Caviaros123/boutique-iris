@@ -100,11 +100,40 @@ La boutique locale est en `http`, pas en `https`. Par défaut les systèmes le r
 
 - macOS : `com.apple.security.network.client` dans `macos/Runner/*.entitlements` ;
 - iOS et macOS : `NSAllowsLocalNetworking` dans `Info.plist` (autorise les adresses `.local`) ;
+- iPhone : `NSLocalNetworkUsageDescription` dans `ios/Runner/Info.plist` (au premier lancement, accepter « Réseau local ») ;
 - Android : permission `INTERNET` et `usesCleartextTraffic` dans `AndroidManifest.xml`.
+
+## Lancer l'app sur un téléphone ou un émulateur
+
+Local n'ouvre le port du site (10013) qu'à l'ordinateur lui-même : `http://<IP>:10013` ne répond jamais depuis un autre appareil. Il faut passer par le port 80, où Local choisit le site d'après l'en-tête `Host`. L'app s'en occupe : il suffit de régler `adresseBoutique` dans `config.dart`.
+
+| Où tourne l'app | `adresseBoutique` |
+|---|---|
+| macOS, Windows, simulateur iOS | `http://boutique-iris.local` |
+| Émulateur Android | `http://10.0.2.2` |
+| Vrai téléphone (même Wi-Fi que l'ordinateur) | `http://<IP de l'ordinateur>`, sans port |
+
+L'IP de l'ordinateur : `ipconfig getifaddr en0` sur Mac (Wi-Fi), `ipconfig` sur Windows. Elle change d'un réseau à l'autre : à vérifier à chaque séance.
+
+Ce que fait l'app quand l'adresse n'est pas le nom de la boutique (`config.dart`) :
+
+- `enTetesBoutique` ajoute `Host: boutique-iris.local` à chaque requête de l'API et à chaque image ;
+- `adresseJoignable()` réécrit les adresses d'images renvoyées par WooCommerce (`http://boutique-iris.local/wp-content/...`) avec l'adresse de `config.dart`.
+
+Pour vérifier depuis le terminal, avant de lancer l'app :
+
+```bash
+curl -H "Host: boutique-iris.local" http://<IP de l'ordinateur>/wp-json/wc/store/v1/products
+```
+
+Ne jamais changer l'« Adresse web de WordPress » (Réglages > Général) pour y mettre une IP : l'administration redirige alors vers cette adresse, devient inaccessible dès que l'IP change, et l'adresse s'inscrit dans les contenus. Si c'est déjà fait, la remettre depuis le « Site shell » de Local :
+
+```bash
+wp search-replace 'http://<ancienne IP>:10013' 'http://boutique-iris.local' --all-tables-with-prefix
+```
 
 Limites à connaître :
 
-- l'émulateur Android ne connaît pas `boutique-iris.local`. Y utiliser l'adresse IP du poste dans `config.dart`, ou travailler sur macOS, Windows ou le simulateur iOS ;
 - la cible web (Chrome) est bloquée par le navigateur : la boutique n'envoie pas l'en-tête CORS `Access-Control-Allow-Origin`. Bon sujet de discussion, pas un bug de l'app ;
 - en production, la boutique est en `https` et ces exceptions disparaissent.
 

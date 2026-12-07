@@ -6,6 +6,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../config.dart';
 import '../models/produit.dart';
 import '../services/boutique_api.dart';
 import 'panier_screen.dart';
@@ -222,7 +223,10 @@ class ImageProduit extends StatelessWidget {
         child: adresse == null
             ? const Icon(Icons.image_outlined)
             : Image.network(
-                adresse!,
+                // Même chemin que l'API : bonne adresse et bon en-tête Host
+                // (voir config.dart), sinon l'image ne charge pas sur téléphone.
+                adresseJoignable(adresse!),
+                headers: enTetesBoutique,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stack) =>
                     const Icon(Icons.image_not_supported_outlined),

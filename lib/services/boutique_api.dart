@@ -125,6 +125,7 @@ class BoutiqueApi {
     } catch (erreur) {
       // Aucune réponse : boutique éteinte, mauvaise adresse, pas de réseau.
       journal.e('<-- $methode /$chemin : boutique injoignable ($erreur)');
+      journal.e('    vérifier `adresseBoutique` dans config.dart : $adresseBoutique');
       rethrow; // on relance l'erreur pour que l'écran l'affiche
     }
 
@@ -143,6 +144,9 @@ class BoutiqueApi {
       // Le `?` devant la valeur : la ligne n'est ajoutée que si on a déjà
       // un jeton (si `_jeton` vaut null, elle est simplement ignorée).
       'Cart-Token': ?_jeton,
+      // Les `...` recopient ici les en-têtes de config.dart (l'en-tête Host
+      // quand l'app passe par une adresse IP, rien sinon).
+      ...enTetesBoutique,
     };
   }
 
