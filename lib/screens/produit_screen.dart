@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/produit.dart';
+import '../services/favoris_service.dart';
 import 'produits_screen.dart';
 
 class ProduitScreen extends StatelessWidget {
@@ -22,7 +23,25 @@ class ProduitScreen extends StatelessWidget {
             : 'Aucune description disponible pour ce produit.');
 
     return Scaffold(
-      appBar: AppBar(title: Text(produit.nom)),
+      appBar: AppBar(
+        title: Text(produit.nom),
+        actions: [
+          ValueListenableBuilder<Set<int>>(
+            valueListenable: favoris.ids,
+            builder: (context, idsFavoris, _) {
+              final estFav = idsFavoris.contains(produit.id);
+              return IconButton(
+                tooltip: estFav ? 'Retirer des favoris' : 'Ajouter aux favoris',
+                onPressed: () => favoris.basculer(produit.id),
+                icon: Icon(
+                  estFav ? Icons.favorite : Icons.favorite_border,
+                  color: estFav ? Colors.red : null,
+                ),
+              );
+            },
+          ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -40,7 +59,9 @@ class ProduitScreen extends StatelessWidget {
           Row(
             children: [
               Icon(
-                produit.enStock ? Icons.check_circle_outline : Icons.cancel_outlined,
+                produit.enStock
+                    ? Icons.check_circle_outline
+                    : Icons.cancel_outlined,
                 size: 18,
                 color: produit.enStock ? Colors.green : Colors.red,
               ),

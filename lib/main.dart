@@ -4,11 +4,12 @@
 // elle-même. On les emboîte les uns dans les autres, comme des balises HTML.
 
 import 'package:flutter/material.dart';
-
+import 'services/favoris_service.dart';
 import 'screens/produits_screen.dart';
 
-// `main` est la première fonction exécutée. `runApp` affiche le widget donné.
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await favoris.charger();
   runApp(const BoutiqueApp());
 }
 
@@ -20,7 +21,7 @@ class BoutiqueApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Maison Brume',
+      title: 'KABAKOUROU',
       debugShowCheckedModeBanner: false,
       // Le thème : une couleur de départ, et Flutter en déduit toute la palette.
       theme: ThemeData(

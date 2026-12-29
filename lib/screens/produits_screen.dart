@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import '../config.dart';
 import '../models/produit.dart';
 import '../services/boutique_api.dart';
+import '../services/favoris_service.dart';
+import 'favoris_screen.dart';
 import 'panier_screen.dart';
 import 'produit_screen.dart';
 
@@ -194,6 +196,25 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
       appBar: AppBar(
         title: const Text('KABAKOUROU'),
         actions: [
+          ValueListenableBuilder<Set<int>>(
+            valueListenable: favoris.ids,
+            builder: (context, idsFavoris, _) {
+              return IconButton(
+                tooltip: 'Voir les favoris',
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const FavorisScreen()),
+                  );
+                },
+                icon: Badge(
+                  label: Text('${idsFavoris.length}'),
+                  isLabelVisible: idsFavoris.isNotEmpty,
+                  child: const Icon(Icons.favorite_border),
+                ),
+              );
+            },
+          ),
           IconButton(
             tooltip: 'Voir le panier',
             onPressed: _ouvrirPanier,
