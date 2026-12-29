@@ -20,8 +20,18 @@ class ProduitsScreen extends StatefulWidget {
 }
 
 class _ProduitsScreenState extends State<ProduitsScreen> {
-  // La mémoire de l'écran.
-  late Future<List<Produit>> _produits; // `late` : rempli juste après, dans initState
+  static const int _taillePage = 5;
+
+  // Mémoire de la liste paginée.
+  final ScrollController _scrollController = ScrollController();
+  final List<Produit> _produitsListe = [];
+  bool _chargementInitial = true;
+  String? _erreurInitiale;
+  int _pageActuelle = 1;
+  bool _chargementPageEnCours = false;
+  bool _aPlusDeProduits = true;
+
+  // Mémoire de l'écran.
   int _nombreArticles = 0; // le chiffre sur l'icône du panier
   int? _ajoutEnCours; // id du produit en cours d'ajout, ou null
   final TextEditingController _rechercheController = TextEditingController();
@@ -31,23 +41,103 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
   @override
   void initState() {
     super.initState();
-    _produits = boutique.chargerProduits();
+    _scrollController.addListener(_surDefilement);
+    _chargerPremierePage();
+    _chargerCompteurPanier();
   }
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _rechercheController.dispose();
     super.dispose();
   }
 
+  Future<void> _chargerCompteurPanier() async {
+    try {
+      final panier = await boutique.chargerPanier();
+      if (!mounted) return;
+      setState(() => _nombreArticles = panier.nombreArticles);
+    } catch (_) {
+      // On garde 0 si le panier n'est pas encore accessible.
+    }
+  }
+
+  void _surDefilement() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 200) {
+      _chargerPageSuivante();
+    }
+  }
+
+  Future<void> _chargerPremierePage() async {
+    setState(() {
+      _chargementInitial = true;
+      _erreurInitiale = null;
+      _pageActuelle = 1;
+      _aPlusDeProduits = true;
+    });
+
+    try {
+      final page1 = await boutique.chargerProduits(
+        page: 1,
+        perPage: _taillePage,
+      );
+      if (!mounted) return;
+      setState(() {
+        _produitsListe
+          ..clear()
+          ..addAll(page1);
+        _aPlusDeProduits = page1.length >= _taillePage;
+        _chargementInitial = false;
+      });
+    } catch (erreur) {
+      if (!mounted) return;
+      setState(() {
+        _erreurInitiale = '$erreur';
+        _chargementInitial = false;
+      });
+    }
+  }
+
+  Future<void> _chargerPageSuivante() async {
+    if (_chargementInitial || _chargementPageEnCours || !_aPlusDeProduits) {
+      return;
+    }
+    if (_recherche.isNotEmpty) return;
+
+    setState(() => _chargementPageEnCours = true);
+
+    try {
+      final pageSuivante = _pageActuelle + 1;
+      final nouveaux = await boutique.chargerProduits(
+        page: pageSuivante,
+        perPage: _taillePage,
+      );
+      if (!mounted) return;
+
+      final idsExistants = _produitsListe.map((p) => p.id).toSet();
+      final ajoutsUniques = nouveaux.where((p) => !idsExistants.contains(p.id));
+
+      setState(() {
+        _pageActuelle = pageSuivante;
+        _produitsListe.addAll(ajoutsUniques);
+        _aPlusDeProduits = nouveaux.length >= _taillePage;
+        _chargementPageEnCours = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _chargementPageEnCours = false);
+    }
+  }
+
   // Recharge la liste des produits et le compteur du panier.
   Future<void> _recharger() async {
-    final nouveauFuture = boutique.chargerProduits();
-    setState(() {
-      _produits = nouveauFuture;
-    });
-    // On attend la fin du chargement pour que le rond du RefreshIndicator s'arrête au bon moment.
-    await nouveauFuture;
+    await Future.wait([
+      _chargerPremierePage(),
+      _chargerCompteurPanier(),
+    ]);
   }
 
   // Le bouton « Ajouter » d'un produit.
@@ -56,6 +146,7 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
 
     try {
       final panier = await boutique.ajouterAuPanier(produit.id);
+      if (!mounted) return;
       setState(() => _nombreArticles = panier.nombreArticles);
       _message('${produit.nom} ajouté au panier');
     } catch (erreur) {
@@ -63,7 +154,9 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
       _message('$erreur');
     }
 
-    setState(() => _ajoutEnCours = null);
+    if (mounted) {
+      setState(() => _ajoutEnCours = null);
+    }
   }
 
   // Ouvre la fiche produit.
@@ -82,8 +175,7 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
       context,
       MaterialPageRoute(builder: (context) => const PanierScreen()),
     );
-    final panier = await boutique.chargerPanier();
-    setState(() => _nombreArticles = panier.nombreArticles);
+    await _chargerCompteurPanier();
   }
 
   // Un message qui passe en bas de l'écran.
@@ -144,66 +236,81 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
             ),
           ),
           Expanded(
-            // FutureBuilder affiche un widget différent selon l'état du Future :
-            // en attente, en erreur, ou terminé avec des données.
-            child: FutureBuilder<List<Produit>>(
-              future: _produits,
-              builder: (context, snapshot) {
-                // 1. La réponse n'est pas encore arrivée.
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-
-                // 2. La requête a échoué.
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Text('Impossible de joindre la boutique.'),
-                        const SizedBox(height: 12),
-                        FilledButton(
-                          onPressed: () => setState(() {
-                            _produits = boutique.chargerProduits();
-                          }),
-                          child: const Text('Réessayer'),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                // 3. Les produits sont là : on filtre selon la recherche.
-                final tousLesProduits = snapshot.data!;
-                final produits = _recherche.isEmpty
-                    ? tousLesProduits
-                    : tousLesProduits
-                        .where((p) => p.nom.toLowerCase().contains(_recherche))
-                        .toList();
-
-                if (produits.isEmpty) {
-                  return const Center(
-                    child: Text('Aucun produit ne correspond à ta recherche.'),
-                  );
-                }
-
-                return RefreshIndicator(
-                  onRefresh: _recharger,
-                  child: ListView.separated(
-                    // Permet de tirer même si la liste est trop courte pour scroller.
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
-                    itemCount: produits.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(height: 12),
-                    itemBuilder: (context, index) =>
-                        _carteProduit(produits[index]),
-                  ),
-                );
-              },
-            ),
+            child: _construireContenuListe(),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _construireContenuListe() {
+    // 1. Chargement initial.
+    if (_chargementInitial) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    // 2. Erreur réseau / API.
+    if (_erreurInitiale != null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Impossible de joindre la boutique.'),
+            const SizedBox(height: 12),
+            FilledButton(
+              onPressed: _chargerPremierePage,
+              child: const Text('Réessayer'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // 3. Filtrage par recherche.
+    final produits = _recherche.isEmpty
+        ? _produitsListe
+        : _produitsListe
+            .where((p) => p.nom.toLowerCase().contains(_recherche))
+            .toList();
+
+    if (produits.isEmpty) {
+      return const Center(
+        child: Text('Aucun produit ne correspond à ta recherche.'),
+      );
+    }
+
+    final afficherPied = _recherche.isEmpty &&
+        (_chargementPageEnCours || _aPlusDeProduits);
+
+    return RefreshIndicator(
+      onRefresh: _recharger,
+      child: ListView.separated(
+        controller: _scrollController,
+        // Permet de tirer même si la liste est trop courte pour scroller.
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        itemCount: produits.length + (afficherPied ? 1 : 0),
+        separatorBuilder: (context, index) => const SizedBox(height: 12),
+        itemBuilder: (context, index) {
+          if (index == produits.length) {
+            if (_chargementPageEnCours) {
+              return const Padding(
+                padding: EdgeInsets.symmetric(vertical: 16),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Center(
+                child: OutlinedButton(
+                  onPressed: _chargerPageSuivante,
+                  child: const Text('Charger plus'),
+                ),
+              ),
+            );
+          }
+          return _carteProduit(produits[index]);
+        },
       ),
     );
   }
