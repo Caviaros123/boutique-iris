@@ -31,7 +31,15 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
     super.initState();
     _produits = boutique.chargerProduits();
   }
-
+  // Recharge la liste des produits et le compteur du panier.
+  Future<void> _recharger() async {
+    final nouveauFuture = boutique.chargerProduits();
+    setState(() {
+      _produits = nouveauFuture;
+    });
+    // On attend la fin du chargement pour que le rond du RefreshIndicator s'arrête au bon moment.
+    await nouveauFuture;
+  }
   // Le bouton « Ajouter » d'un produit.
   Future<void> _ajouter(Produit produit) async {
     setState(() => _ajoutEnCours = produit.id);
@@ -127,11 +135,16 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
 
           // 3. Les produits sont là : on construit la liste.
           final produits = snapshot.data!;
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: produits.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 12),
-            itemBuilder: (context, index) => _carteProduit(produits[index]),
+          return RefreshIndicator(
+            onRefresh: _recharger,
+            child: ListView.separated(
+              // Permet de tirer même si la liste est trop courte pour scroller.
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              itemCount: produits.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 12),
+              itemBuilder: (context, index) => _carteProduit(produits[index]),
+            ),
           );
         },
       ),
@@ -183,7 +196,7 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
                           ],
                         ),
                       ),
-                    ],
+                    ], 
                   ),
                 ),
               ),
