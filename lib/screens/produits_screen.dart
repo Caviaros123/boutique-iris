@@ -24,6 +24,8 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
   late Future<List<Produit>> _produits; // `late` : rempli juste après, dans initState
   int _nombreArticles = 0; // le chiffre sur l'icône du panier
   int? _ajoutEnCours; // id du produit en cours d'ajout, ou null
+  final TextEditingController _rechercheController = TextEditingController();
+  String _recherche = '';
 
   // initState est appelé une seule fois, à l'arrivée sur l'écran.
   @override
@@ -31,6 +33,13 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
     super.initState();
     _produits = boutique.chargerProduits();
   }
+
+  @override
+  void dispose() {
+    _rechercheController.dispose();
+    super.dispose();
+  }
+
   // Recharge la liste des produits et le compteur du panier.
   Future<void> _recharger() async {
     final nouveauFuture = boutique.chargerProduits();
@@ -40,6 +49,7 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
     // On attend la fin du chargement pour que le rond du RefreshIndicator s'arrête au bon moment.
     await nouveauFuture;
   }
+
   // Le bouton « Ajouter » d'un produit.
   Future<void> _ajouter(Produit produit) async {
     setState(() => _ajoutEnCours = produit.id);
@@ -104,49 +114,96 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      // FutureBuilder affiche un widget différent selon l'état du Future :
-      // en attente, en erreur, ou terminé avec des données.
-      body: FutureBuilder<List<Produit>>(
-        future: _produits,
-        builder: (context, snapshot) {
-          // 1. La réponse n'est pas encore arrivée.
-          if (snapshot.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          // 2. La requête a échoué.
-          if (snapshot.hasError) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Impossible de joindre la boutique.'),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () => setState(() {
-                      _produits = boutique.chargerProduits();
-                    }),
-                    child: const Text('Réessayer'),
-                  ),
-                ],
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: TextField(
+              controller: _rechercheController,
+              decoration: InputDecoration(
+                hintText: 'Rechercher un produit...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _recherche.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Effacer',
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _rechercheController.clear();
+                          setState(() => _recherche = '');
+                        },
+                      ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 0),
               ),
-            );
-          }
-
-          // 3. Les produits sont là : on construit la liste.
-          final produits = snapshot.data!;
-          return RefreshIndicator(
-            onRefresh: _recharger,
-            child: ListView.separated(
-              // Permet de tirer même si la liste est trop courte pour scroller.
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
-              itemCount: produits.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 12),
-              itemBuilder: (context, index) => _carteProduit(produits[index]),
+              onChanged: (valeur) {
+                setState(() => _recherche = valeur.trim().toLowerCase());
+              },
             ),
-          );
-        },
+          ),
+          Expanded(
+            // FutureBuilder affiche un widget différent selon l'état du Future :
+            // en attente, en erreur, ou terminé avec des données.
+            child: FutureBuilder<List<Produit>>(
+              future: _produits,
+              builder: (context, snapshot) {
+                // 1. La réponse n'est pas encore arrivée.
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+
+                // 2. La requête a échoué.
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Impossible de joindre la boutique.'),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: () => setState(() {
+                            _produits = boutique.chargerProduits();
+                          }),
+                          child: const Text('Réessayer'),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+
+                // 3. Les produits sont là : on filtre selon la recherche.
+                final tousLesProduits = snapshot.data!;
+                final produits = _recherche.isEmpty
+                    ? tousLesProduits
+                    : tousLesProduits
+                        .where((p) => p.nom.toLowerCase().contains(_recherche))
+                        .toList();
+
+                if (produits.isEmpty) {
+                  return const Center(
+                    child: Text('Aucun produit ne correspond à ta recherche.'),
+                  );
+                }
+
+                return RefreshIndicator(
+                  onRefresh: _recharger,
+                  child: ListView.separated(
+                    // Permet de tirer même si la liste est trop courte pour scroller.
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    itemCount: produits.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 12),
+                    itemBuilder: (context, index) =>
+                        _carteProduit(produits[index]),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -196,7 +253,7 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
                           ],
                         ),
                       ),
-                    ], 
+                    ],
                   ),
                 ),
               ),
