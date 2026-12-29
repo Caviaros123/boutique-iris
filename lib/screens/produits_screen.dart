@@ -10,6 +10,7 @@ import '../config.dart';
 import '../models/produit.dart';
 import '../services/boutique_api.dart';
 import 'panier_screen.dart';
+import 'produit_screen.dart';
 
 class ProduitsScreen extends StatefulWidget {
   const ProduitsScreen({super.key});
@@ -47,6 +48,16 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
     setState(() => _ajoutEnCours = null);
   }
 
+  // Ouvre la fiche produit.
+  Future<void> _ouvrirProduit(Produit produit) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ProduitScreen(produit: produit),
+      ),
+    );
+  }
+
   // Ouvre l'écran du panier, puis met le compteur à jour au retour.
   Future<void> _ouvrirPanier() async {
     await Navigator.push(
@@ -71,7 +82,7 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
     // Scaffold : le squelette d'un écran (barre du haut, contenu...).
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Maison Brume'),
+        title: const Text('KABAKOUROU'),
         actions: [
           IconButton(
             tooltip: 'Voir le panier',
@@ -127,43 +138,57 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
     );
   }
 
-  // La carte d'un produit : image à gauche, textes au milieu, bouton à droite.
+  // La carte d'un produit : zone cliquable à gauche/centre, bouton à droite.
   Widget _carteProduit(Produit produit) {
     return Card(
+      clipBehavior: Clip.antiAlias,
       margin: EdgeInsets.zero,
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.only(right: 12),
         child: Row(
           children: [
-            ImageProduit(adresse: produit.image, taille: 84),
-            const SizedBox(width: 12),
-            // Expanded : prend toute la largeur restante.
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    produit.nom,
-                    style: Theme.of(context).textTheme.titleMedium,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+              child: InkWell(
+                onTap: () => _ouvrirProduit(produit),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      ImageProduit(adresse: produit.image, taille: 84),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              produit.nom,
+                              style: Theme.of(context).textTheme.titleMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              produit.description,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              produit.aDesOptions
+                                  ? 'À partir de ${produit.prix}'
+                                  : produit.prix,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    produit.description,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    produit.aDesOptions ? 'À partir de ${produit.prix}' : produit.prix,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                ],
+                ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 8),
             _boutonAjouter(produit),
           ],
         ),

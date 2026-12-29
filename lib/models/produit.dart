@@ -10,8 +10,10 @@ class Produit {
   final int id;
   final String nom;
   final String description;
+  final String descriptionLongue;
   final int prixCentimes;
   final String? image; // le `?` : ce champ peut être absent (null)
+  final String? grandeImage;
   final bool enStock;
   final bool aDesOptions; // produit à options (taille, poids...)
 
@@ -20,8 +22,10 @@ class Produit {
     required this.id,
     required this.nom,
     required this.description,
+    this.descriptionLongue = '',
     required this.prixCentimes,
     required this.image,
+    this.grandeImage,
     required this.enStock,
     required this.aDesOptions,
   });
@@ -30,14 +34,23 @@ class Produit {
   // Les clés ('name', 'prices'...) sont celles que l'on voit dans Postman.
   factory Produit.fromJson(Map<String, dynamic> json) {
     final List images = json['images'] ?? [];
+    final Map<String, dynamic>? premiereImage =
+        images.isNotEmpty && images.first is Map<String, dynamic>
+            ? images.first as Map<String, dynamic>
+            : null;
+
+    final Map<String, dynamic> prices =
+        json['prices'] is Map<String, dynamic> ? json['prices'] : {};
 
     return Produit(
-      id: json['id'],
-      nom: texteSansHtml(json['name']),
-      description: texteSansHtml(json['short_description'] ?? ''),
+      id: json['id'] ?? 0,
+      nom: texteSansHtml((json['name'] ?? '').toString()),
+      description: texteSansHtml((json['short_description'] ?? '').toString()),
+      descriptionLongue: texteSansHtml((json['description'] ?? '').toString()),
       // L'API donne le prix en centimes, sous forme de texte : "1690".
-      prixCentimes: int.parse(json['prices']['price']),
-      image: images.isEmpty ? null : images.first['thumbnail'],
+      prixCentimes: int.tryParse((prices['price'] ?? '0').toString()) ?? 0,
+      image: premiereImage?['thumbnail']?.toString(),
+      grandeImage: premiereImage?['src']?.toString(),
       enStock: json['is_in_stock'] ?? false,
       aDesOptions: json['has_options'] ?? false,
     );
@@ -58,12 +71,14 @@ String formaterPrix(int centimes) {
 /// On retire les balises et on remet les caractères spéciaux courants.
 String texteSansHtml(String texte) {
   return texte
-      .replaceAll(RegExp(r'<[^>]*>'), '')
+      .replaceAll(RegExp(r'<!--[\s\S]*?-->'), ' ')
+      .replaceAll(RegExp(r'<[^>]*>'), ' ')
       .replaceAll('&quot;', '"')
       .replaceAll('&amp;', '&')
       .replaceAll('&nbsp;', ' ')
       .replaceAll('&rsquo;', '’')
       .replaceAll('&#8217;', '’')
       .replaceAll('&times;', '×')
+      .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
 }
