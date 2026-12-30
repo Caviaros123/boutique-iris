@@ -16,16 +16,16 @@ L'appli se branche sur une boutique **WooCommerce** qui tourne en local avec Doc
 ### Partie B — Évolutions choisies (objectif : 9 ★)
 > *(À cocher au fur et à mesure des commits — 1 fonctionnalité = 1 commit)*
 
-- [ ] **Tirer la liste vers le bas pour la recharger (★)**  
+- [x] **Tirer la liste vers le bas pour la recharger (★)**  
   Un `RefreshIndicator` autour de la liste dans `ProduitsScreen` pour recharger les produits de WooCommerce en tirant vers le bas.
 
-- [ ] **Rechercher un produit par son nom (★★)**  
+- [x] **Rechercher un produit par son nom (★★)**  
   Une barre de recherche pour filtrer les produits par mot-clé, avec un bouton pour tout effacer vite fait.
 
-- [ ] **Charger les produits page par page pendant le défilement (★★★)**  
+- [x] **Charger les produits page par page pendant le défilement (★★★)**  
   Pagination avec `page` et `per_page` + `ScrollController` pour charger la suite quand on arrive en bas, avec un rond de chargement et la fin de liste.
 
-- [ ] **Mettre des produits en favoris avec écran « Mes favoris » (★★★)**  
+- [x] **Mettre des produits en favoris avec écran « Mes favoris » (★★★)**  
   Un bouton cœur pour garder ses produits préférés en local, plus un écran **Mes favoris** pour les revoir, ouvrir leur fiche ou les enlever.
 
 ---
